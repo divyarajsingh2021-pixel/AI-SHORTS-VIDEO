@@ -102,13 +102,10 @@ def generate_shot_visual(
             return True, "pollinations"
 
     # 3. Tier 2: Wikimedia Commons authentic high-res photography fallback
-    kw_candidates = []
     if keywords:
-        kw_candidates.extend(keywords)
-    # Extract nouns from english_prompt
-    kw_candidates.extend([w for w in english_prompt.replace(",", " ").split() if len(w) > 3][:4])
-    
-    kw_query = " ".join(kw_candidates[:3])
+        kw_query = " ".join(keywords[:4])
+    else:
+        kw_query = " ".join([w for w in english_prompt.replace(",", " ").split() if len(w) > 3][:4])
     kw_query = translate_to_english(kw_query)
     
     success = _fetch_wikimedia(kw_query, output_path, fetch_w, fetch_h)
@@ -162,7 +159,7 @@ def _fetch_pollinations(prompt: str, output_path: str, seed: int, width: int, he
 def _fetch_wikimedia(query: str, output_path: str, target_w: int = 540, target_h: int = 960) -> bool:
     """Searches Wikimedia Commons for authentic, high-res photos and crops to vertical 9:16."""
     try:
-        clean_q = " ".join([w for w in query.replace(",", " ").split() if len(w) > 2][:3])
+        clean_q = " ".join([w for w in query.replace(",", " ").split() if len(w) > 2][:4])
         if not clean_q:
             return False
             

@@ -173,14 +173,20 @@ async def render_pipeline(session_id: str, req: GenerateScenesRequest):
         scene_audios = [Path(s["audio_file"]) for s in processed_scenes]
         VideoRenderer.concatenate_audio_tracks(scene_audios, master_audio)
 
-        full_text = " ".join(s["text"] for s in processed_scenes)
-        RENDER_STATUS[session_id] = {
-            "status": "processing",
-            "progress": 20,
-            "message": "Extracting faster-whisper word timestamps (audio master clock)..."
-        }
+        # Build 100% authentic, typo-free word timeline directly from processed scenes
+        # Guarantees Hindi words have zero Whisper hallucination/typos
+        timeline = []
+        word_counter = 0
+        for sc in processed_scenes:
+            for w in sc.get("words", []):
+                timeline.append({
+                    "word": w["word"],
+                    "start": w["start"],
+                    "end": w["end"],
+                    "index": word_counter
+                })
+                word_counter += 1
 
-        timeline = build_audio_timeline(str(master_audio), reference_text=full_text)
         timeline_path = session_dir / "timeline.json"
         save_timeline(timeline, str(timeline_path))
 

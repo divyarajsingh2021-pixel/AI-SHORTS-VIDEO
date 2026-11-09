@@ -95,16 +95,18 @@ def _build_rule_based_shot(
     
     # 1. Check if words match an existing scene prompt
     scene_prompt = None
+    inherited_keywords = None
     if scenes:
         for sc in scenes:
             sc_text = sc.get("text", "").lower()
-            # If any word from words_slice is in scene text
             matching_words = [w["word"].lower() for w in words_slice if len(w["word"]) > 2 and w["word"].lower() in sc_text]
             if len(matching_words) >= 2 or (len(words_slice) <= 3 and matching_words):
                 scene_prompt = sc.get("visual_prompt")
+                if sc.get("keywords"):
+                    inherited_keywords = sc.get("keywords")
                 break
 
-    keywords = _extract_concrete_keywords(narration)
+    keywords = inherited_keywords or _extract_concrete_keywords(narration)
     key_word = keywords[0] if keywords else (words_slice[len(words_slice)//2]["word"])
     
     style_suffix = STYLE_BIBLE.get(art_style, STYLE_BIBLE["cinematic"])

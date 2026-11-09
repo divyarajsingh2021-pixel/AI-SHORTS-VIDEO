@@ -353,13 +353,26 @@ class ScriptEngine:
 
     @staticmethod
     def _extract_focused_subject(sentence: str, context: str) -> str:
-        """Extracts the primary concrete visual noun/action from a sentence."""
+        """Extracts the primary concrete visual landmark, proper noun, or subject from a sentence."""
         en_sentence = translate_to_english(sentence)
+        stop_words = {
+            "this", "that", "there", "these", "those", "about", "would", "could", "should",
+            "their", "which", "where", "before", "after", "through", "because", "someone",
+            "whenever", "instead", "refuse", "people", "start", "every", "might", "already",
+            "have", "with", "from", "into", "also", "they", "been", "said", "were", "today",
+            "still", "when", "while", "even", "more", "than", "here", "mystery", "puzzle",
+            "fact", "thing", "view", "famous", "the", "a", "an", "is", "was", "are", "panoramic"
+        }
+        
+        # 1. Prioritize capitalized proper nouns and landmarks (e.g. Fateh Sagar Lake, Amarnath Cave, Himalayas)
+        tokens = [re.sub(r'[^A-Za-z]', '', w) for w in en_sentence.split()]
+        prop = [w for w in tokens if w and w[0].isupper() and w.lower() not in stop_words]
+        if prop:
+            unique_proper = list(dict.fromkeys(prop))
+            return " ".join(unique_proper[:4])
+            
+        # 2. Fallback to significant nouns
         words = re.findall(r'[A-Za-z]{3,}', en_sentence)
-        stop_words = {"this", "that", "there", "these", "those", "about", "would", "could", "should",
-                      "their", "which", "where", "before", "after", "through", "because", "someone",
-                      "whenever", "instead", "refuse", "people", "start", "every", "might", "already",
-                      "have", "with", "from", "into", "also", "they", "been", "said", "were"}
         meaningful = [w for w in words if w.lower() not in stop_words]
         if len(meaningful) >= 2:
             return f"{meaningful[0].title()} & {meaningful[1].title()}"
@@ -377,7 +390,7 @@ class ScriptEngine:
     ) -> str:
         """
         Crafts an ultra-focused 1:1 visual match prompt:
-        [Shot Framing] + [Direct Subject Action] + [Atmosphere] + [Style Suffix]
+        [Specific Landmark / Subject View] + [Direct Scene Action] + [Cinematic 3D Realism]
         """
         en_sentence = translate_to_english(sentence)
         clean_sentence = re.sub(r'["\']', '', en_sentence)
@@ -385,22 +398,34 @@ class ScriptEngine:
         suffix = style_info.get("prompt_suffix", "")
 
         base_prompt = (
-            f"Vertical 9:16 portrait composition, {shot_type.lower()}, "
-            f"depicting {subject}: {clean_sentence}"
+            f"Authentic photorealistic 8k view of {subject}, "
+            f"vertical 9:16 portrait composition, {shot_type.lower()}, "
+            f"depicting {clean_sentence}, cinematic photorealism, detailed 3D atmosphere, Arri Alexa 35mm"
         )
         if context:
-            base_prompt += f", in the world of {context}"
+            base_prompt += f", in the setting of {context}"
 
         return base_prompt + suffix
 
     @staticmethod
     def _extract_keywords(text: str, context: str) -> List[str]:
-        """Extracts key nouns and descriptive words for stock footage search."""
+        """Extracts key landmarks and descriptive nouns for image search."""
         en_text = translate_to_english(text)
+        stop_words = {
+            "this", "that", "there", "these", "those", "about", "would", "could", "should",
+            "their", "which", "where", "before", "after", "through", "because", "someone",
+            "whenever", "instead", "refuse", "people", "start", "have", "with", "from", "also",
+            "the", "a", "an", "is", "was", "are", "were", "today", "still", "when", "while"
+        }
+        
+        # Extract proper nouns first (e.g. Fateh Sagar, Udaipur, Amarnath, Jagannath)
+        tokens = [re.sub(r'[^A-Za-z]', '', w) for w in en_text.split()]
+        proper = [w for w in tokens if w and w[0].isupper() and w.lower() not in stop_words]
+        if proper:
+            res = list(dict.fromkeys(proper))[:4]
+            return res
+            
         words = re.findall(r'[A-Za-z]{3,}', en_text.lower())
-        stop_words = {"this", "that", "there", "these", "those", "about", "would", "could", "should",
-                      "their", "which", "where", "before", "after", "through", "because", "someone",
-                      "whenever", "instead", "refuse", "people", "start", "have", "with", "from", "also"}
         filtered = [w for w in words if w not in stop_words]
         if context:
             filtered.insert(0, context.lower())
