@@ -11,7 +11,10 @@ import json
 import urllib.request
 import re
 from pydantic import BaseModel, Field
-from visual_engine import translate_to_english
+try:
+    from .visual_engine import translate_to_english
+except ImportError:
+    from visual_engine import translate_to_english
 
 class MicroShot(BaseModel):
     shot_id: int
