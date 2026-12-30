@@ -1,4 +1,6 @@
 import os
+import re
+import time
 import uuid
 import json
 import shutil
@@ -30,13 +32,35 @@ app = FastAPI(title="Free Custom AI Shorts Generator with 1:1 Visual Match")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # Active rendering status tracker
 RENDER_STATUS: Dict[str, Any] = {}
+
+_SESSION_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+def _safe_session_dir(session_id: str) -> Path:
+    if not _SESSION_ID_RE.match(session_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid session id")
+    base = OUTPUT_DIR.resolve()
+    target = (base / session_id).resolve()
+    if target.parent != base:
+        raise HTTPException(status_code=400, detail="Invalid session id")
+    return target
+
+
+def _resolve_output_file(session_id: str, filename: str) -> Path:
+    if not filename or "/" in filename or "\\" in filename or filename in (".", ".."):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    session_dir = _safe_session_dir(session_id)
+    target = (session_dir / filename).resolve()
+    if target.parent != session_dir:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    return target
 
 class ParseScriptRequest(BaseModel):
     raw_script: str
@@ -104,7 +128,7 @@ def parse_script(req: ParseScriptRequest):
 @app.post("/api/preview-visuals")
 def preview_visuals(req: PreviewVisualsRequest):
     session_id = req.session_id or f"preview_{uuid.uuid4().hex[:8]}"
-    session_dir = OUTPUT_DIR / session_id
+    session_dir = _safe_session_dir(session_id)
     session_dir.mkdir(parents=True, exist_ok=True)
 
     results = []
@@ -132,7 +156,7 @@ def preview_visuals(req: PreviewVisualsRequest):
 
 @app.post("/api/regenerate-scene-visual")
 def regenerate_scene_visual(req: RegenerateVisualRequest):
-    session_dir = OUTPUT_DIR / req.session_id
+    session_dir = _safe_session_dir(req.session_id)
     session_dir.mkdir(parents=True, exist_ok=True)
     img_path = session_dir / f"scene_{req.scene_id:02d}.jpg"
     if img_path.exists():
@@ -307,7 +331,6 @@ async def render_pipeline(session_id: str, req: GenerateScenesRequest):
     except Exception as e:
         safe_err = str(e).encode('ascii', errors='backslashreplace').decode('ascii')
         print(f"[RenderPipeline] Failure in session {session_id}: {safe_err}")
-        print(f"[RenderPipeline] Failure in session {session_id}: {e}")
         RENDER_STATUS[session_id] = {
             "status": "failed",
             "progress": 0,
@@ -329,7 +352,7 @@ def check_render_status(session_id: str):
 
 @app.get("/api/output/{session_id}/{filename}")
 def serve_output_file(session_id: str, filename: str):
-    file_path = OUTPUT_DIR / session_id / filename
+    file_path = _resolve_output_file(session_id, filename)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Requested file not found")
     media_type = "video/mp4" if filename.endswith(".mp4") else ("image/jpeg" if filename.endswith(".jpg") else "application/json")

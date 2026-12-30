@@ -52,8 +52,8 @@ function renderPresetButtons(presets) {
     btn.innerHTML = `
       <i data-lucide="${icons[key] || 'film'}" class="w-4 h-4 text-rose-400"></i>
       <div class="truncate">
-        <div class="text-xs font-semibold text-gray-200 truncate">${val.title}</div>
-        <div class="text-[10px] text-gray-500">${val.scene_count} scenes</div>
+        <div class="text-xs font-semibold text-gray-200 truncate">${escapeHtml(val.title)}</div>
+        <div class="text-[10px] text-gray-500">${escapeHtml(val.scene_count)} scenes</div>
       </div>
     `;
     container.appendChild(btn);
@@ -466,8 +466,14 @@ async function regenerateScene(sceneId) {
 function copyMeta(elementId) {
   const el = document.getElementById(elementId);
   el.select();
-  navigator.clipboard.writeText(el.value);
-  alert("Copied to clipboard!");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(el.value)
+      .then(() => alert("Copied to clipboard!"))
+      .catch(() => { document.execCommand("copy"); alert("Copied to clipboard!"); });
+  } else {
+    document.execCommand("copy");
+    alert("Copied to clipboard!");
+  }
 }
 
 function escapeHtml(string) {
