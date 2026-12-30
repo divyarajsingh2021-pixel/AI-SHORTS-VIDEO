@@ -24,4 +24,4 @@ jobs:
           python -m compileall -q backend tests
           node --check static/app.js
       - name: Run unit tests
-        run: pytest tests/test_sync_engine.py -q
+        run: python -m pytest tests/test_sync_engine.py -q
