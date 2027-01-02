@@ -84,7 +84,7 @@ class TTSEngine:
             raw_words = [w.strip() for w in re.split(r'\s+', fallback_text) if w.strip()]
             num_words = len(raw_words)
             if num_words > 0:
-                step = duration / num_words
+                step = max(duration, 0.5) / num_words
                 devanagari_words = []
                 for idx, rw in enumerate(raw_words):
                     devanagari_words.append({

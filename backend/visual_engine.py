@@ -79,8 +79,9 @@ def generate_shot_visual(
     if os.path.exists(cached_file) and os.path.getsize(cached_file) > 10000:
         try:
             with open(cached_file, "rb") as sf, open(output_path, "wb") as df:
-                df.write(sf.read())
-            _SESSION_USED_HASHES.add(cache_hash)
+                data = sf.read()
+                df.write(data)
+            _SESSION_USED_HASHES.add(hashlib.md5(data).hexdigest())
             return True, "cache"
         except Exception:
             pass
@@ -145,8 +146,9 @@ def _fetch_pollinations(prompt: str, output_path: str, seed: int, width: int, he
             }
         )
         with urllib.request.urlopen(req, timeout=30) as response:
+            content_type = (response.headers.get("Content-Type") or "").lower()
             content = response.read()
-            if len(content) > 10000:
+            if len(content) > 10000 and content_type.startswith("image/"):
                 with open(output_path, "wb") as f:
                     f.write(content)
                 return True

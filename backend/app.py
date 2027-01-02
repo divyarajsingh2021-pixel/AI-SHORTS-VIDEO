@@ -365,7 +365,14 @@ def serve_output_file(session_id: str, filename: str):
     file_path = _resolve_output_file(session_id, filename)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Requested file not found")
-    media_type = "video/mp4" if filename.endswith(".mp4") else ("image/jpeg" if filename.endswith(".jpg") else "application/json")
+    if filename.endswith(".mp4"):
+        media_type = "video/mp4"
+    elif filename.endswith(".jpg") or filename.endswith(".jpeg"):
+        media_type = "image/jpeg"
+    elif filename.endswith(".json"):
+        media_type = "application/json"
+    else:
+        media_type = "text/plain"
     return FileResponse(str(file_path), media_type=media_type)
 
 # Mount static frontend

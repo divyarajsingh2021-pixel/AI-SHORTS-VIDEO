@@ -26,7 +26,8 @@ def generate_sync_report(shots: List[Any], verification_results: List[Dict[str, 
     warnings = []
     
     prev_end = 0.0
-    for s, v in zip(shots, verification_results):
+    for idx, s in enumerate(shots):
+        v = verification_results[idx] if idx < len(verification_results) else {}
         dur = round(s.end_time - s.start_time, 2)
         words_preview = s.narration_text[:30] + ("..." if len(s.narration_text) > 30 else "")
         score = v.get("score", 0.85)
@@ -62,6 +63,7 @@ def generate_sync_report(shots: List[Any], verification_results: List[Dict[str, 
         report_text += "\n\n✅ 100% PERFECT SYNC: All shots strictly aligned within guidelines!"
 
     # Save to session dir
+    os.makedirs(session_dir, exist_ok=True)
     json_path = os.path.join(session_dir, "sync_report.json")
     txt_path = os.path.join(session_dir, "sync_report.txt")
     try:
