@@ -5,12 +5,10 @@ from config import SUBTITLE_STYLES, VIDEO_WIDTH, VIDEO_HEIGHT
 
 def format_ass_time(seconds: float) -> str:
     """Formats seconds into ASS timestamp format: H:MM:SS.cc"""
-    hours = int(seconds // 3600)
-    minutes = int((seconds % 3600) // 60)
-    secs = int(seconds % 60)
-    centis = int(round((seconds - int(seconds)) * 100))
-    if centis >= 100:
-        centis = 99
+    total_centis = max(0, int(round(float(seconds) * 100)))
+    total_secs, centis = divmod(total_centis, 100)
+    hours, rem = divmod(total_secs, 3600)
+    minutes, secs = divmod(rem, 60)
     return f"{hours}:{minutes:02d}:{secs:02d}.{centis:02d}"
 
 class SubtitleGenerator:

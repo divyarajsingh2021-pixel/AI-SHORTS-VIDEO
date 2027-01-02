@@ -23,6 +23,8 @@ def get_whisper_model(snapshot_path: Optional[str] = None):
     global _WHISPER_INSTANCE
     if _WHISPER_INSTANCE is not None:
         return _WHISPER_INSTANCE
+    if WhisperModel is None:
+        raise RuntimeError("faster-whisper is not installed")
 
     if snapshot_path and os.path.exists(snapshot_path):
         _WHISPER_INSTANCE = WhisperModel(snapshot_path, device="cpu", compute_type="int8")
@@ -128,6 +130,6 @@ def build_audio_timeline(audio_path: str, reference_text: str = "", whisper_path
 
 def save_timeline(timeline: List[Dict[str, Any]], filepath: str):
     """Saves word timeline to JSON file."""
-    os.makedirs(os.path.dirname(filepath), exist_ok=True)
+    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(timeline, f, ensure_ascii=False, indent=2)
