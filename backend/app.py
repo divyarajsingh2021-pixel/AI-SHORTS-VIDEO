@@ -135,11 +135,14 @@ def preview_visuals(req: PreviewVisualsRequest):
     for i, sc in enumerate(req.scenes):
         idx = i + 1
         img_path = session_dir / f"scene_{idx:02d}.jpg"
+        prompt = sc.get("visual_prompt") or ""
+        if not prompt:
+            raise HTTPException(status_code=400, detail=f"Scene {idx} missing visual_prompt")
         if not img_path.exists():
             if i > 0:
                 time.sleep(0.8)
             generate_shot_visual(
-                prompt=sc["visual_prompt"],
+                prompt=prompt,
                 output_path=str(img_path),
                 seed=42 + idx,
                 width=540,
@@ -150,12 +153,14 @@ def preview_visuals(req: PreviewVisualsRequest):
         results.append({
             "scene_id": idx,
             "image_url": f"/api/output/{session_id}/scene_{idx:02d}.jpg",
-            "prompt": sc["visual_prompt"]
+            "prompt": prompt
         })
     return {"session_id": session_id, "visuals": results}
 
 @app.post("/api/regenerate-scene-visual")
 def regenerate_scene_visual(req: RegenerateVisualRequest):
+    if req.scene_id < 1:
+        raise HTTPException(status_code=400, detail="scene_id must be >= 1")
     session_dir = _safe_session_dir(req.session_id)
     session_dir.mkdir(parents=True, exist_ok=True)
     img_path = session_dir / f"scene_{req.scene_id:02d}.jpg"
@@ -221,6 +226,8 @@ async def render_pipeline(session_id: str, req: GenerateScenesRequest):
             "message": "Planning 1:1 micro-shots & concrete visual ideas..."
         }
         shots = plan_micro_shots(timeline, art_style=req.visual_style, scenes=processed_scenes)
+        if not shots:
+            raise ValueError("No micro-shots could be planned from the script timeline")
 
         # STEP 3 & 4: Free Visual Generation & Match Verification
         RENDER_STATUS[session_id] = {
@@ -286,12 +293,15 @@ async def render_pipeline(session_id: str, req: GenerateScenesRequest):
         master_video = session_dir / "master_visual.mp4"
         VideoRenderer.concatenate_scene_clips(shot_clips, master_video)
 
-        # Background music
+        # Background music (guard against path traversal outside MUSIC_DIR)
         bgm_path = None
         if req.music_track:
-            candidate_bgm = MUSIC_DIR / f"{req.music_track}.mp3"
-            if candidate_bgm.exists():
-                bgm_path = candidate_bgm
+            track_name = req.music_track.strip()
+            if "/" not in track_name and "\\" not in track_name and track_name not in (".", ".."):
+                music_root = MUSIC_DIR.resolve()
+                candidate_bgm = (music_root / f"{track_name}.mp3").resolve()
+                if candidate_bgm.parent == music_root and candidate_bgm.exists():
+                    bgm_path = candidate_bgm
 
         RENDER_STATUS[session_id] = {
             "status": "processing",

@@ -49,7 +49,7 @@ class VideoRenderer:
             output_clip_path.name
         ]
 
-        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if res.returncode != 0:
             # Fallback simple scale
             cmd_fallback = [
@@ -91,7 +91,7 @@ class VideoRenderer:
             "-r", str(FPS),
             output_concat_path.name
         ]
-        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if res.returncode != 0:
             raise RuntimeError(f"FFmpeg concat clips failed: {res.stderr}")
 
@@ -118,7 +118,7 @@ class VideoRenderer:
             "-b:a", "192k",
             output_audio_path.name
         ]
-        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if res.returncode != 0:
             raise RuntimeError(f"FFmpeg concat audio failed: {res.stderr}")
 
@@ -155,12 +155,12 @@ class VideoRenderer:
         # Subtitle burning
         video_filter = f"[0:v]subtitles={rel_sub}[v]"
 
-        # Audio mixing & auto-ducking
+        # Audio mixing & auto-ducking (speech first so duration=first ends with voiceover)
         if bgm_track and Path(bgm_track).exists():
             inputs.extend(["-stream_loop", "-1", "-i", str(bgm_track.resolve())])
             audio_filter = (
                 f"[2:a]volume=0.12[bgm];"
-                f"[bgm][1:a]amix=inputs=2:duration=first:dropout_transition=2[a]"
+                f"[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[a]"
             )
         else:
             audio_filter = "[1:a]volume=1.0[a]"
@@ -185,7 +185,7 @@ class VideoRenderer:
             rel_final
         ]
 
-        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, cwd=str(session_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if res.returncode != 0:
             print(f"[VideoRenderer] Subtitle filter warning, retrying with direct copy mux: {res.stderr[-200:]}")
             fallback_cmd = [
