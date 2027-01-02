@@ -6,6 +6,7 @@ let selectedVisualStyle = "cinematic";
 let selectedSubtitleStyle = "hormozi";
 let selectedLayout = "fullscreen";
 let activeSessionId = null;
+let pollInterval = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
   lucide.createIcons();
@@ -126,12 +127,12 @@ function renderScenes() {
 
     const thumbHtml = scene.image_url 
       ? `<div class="relative group cursor-pointer overflow-hidden rounded-xl border border-gray-700 shadow-lg">
-           <img src="${scene.image_url}" class="w-20 h-36 object-cover rounded-xl transition duration-300 group-hover:scale-105">
-           <button onclick="regenerateScene(${scene.id})" title="Regenerate this 1:1 image" class="absolute bottom-1 right-1 p-1 bg-black/80 hover:bg-amber-500 hover:text-black text-amber-400 rounded-md transition shadow">
+           <img src="${escapeHtml(scene.image_url)}" class="w-20 h-36 object-cover rounded-xl transition duration-300 group-hover:scale-105">
+           <button onclick="regenerateScene(${Number(scene.id)})" title="Regenerate this 1:1 image" class="absolute bottom-1 right-1 p-1 bg-black/80 hover:bg-amber-500 hover:text-black text-amber-400 rounded-md transition shadow">
              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
            </button>
          </div>`
-      : `<div class="w-20 h-36 bg-[#090c13] rounded-xl border border-dashed border-gray-700/80 flex flex-col items-center justify-center text-gray-500 hover:border-amber-500/50 transition cursor-pointer" onclick="regenerateScene(${scene.id})">
+      : `<div class="w-20 h-36 bg-[#090c13] rounded-xl border border-dashed border-gray-700/80 flex flex-col items-center justify-center text-gray-500 hover:border-amber-500/50 transition cursor-pointer" onclick="regenerateScene(${Number(scene.id)})">
            <i data-lucide="sparkles" class="w-5 h-5 mb-1.5 text-amber-400"></i>
            <span class="text-[9px] uppercase font-mono tracking-wider font-semibold text-gray-400">1:1 MATCH</span>
            <span class="text-[8px] text-gray-600 mt-0.5">Click to preview</span>
@@ -231,18 +232,22 @@ function setupEventListeners() {
   document.getElementById("btn-parse-script").addEventListener("click", async () => {
     const text = scriptInput.value.trim();
     if (!text) return alert("Please enter script text first.");
-    
-    const res = await fetch("/api/parse-script", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        raw_script: text,
-        visual_style: selectedVisualStyle
-      })
-    });
-    const data = await res.json();
-    currentScenes = data.scenes;
-    renderScenes();
+    try {
+      const res = await fetch("/api/parse-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          raw_script: text,
+          visual_style: selectedVisualStyle
+        })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      currentScenes = data.scenes || [];
+      renderScenes();
+    } catch (err) {
+      alert("Failed to parse script: " + err.message);
+    }
   });
 
   // Preview & Focus Visuals Button (Generates images for all scenes)
@@ -264,6 +269,7 @@ function setupEventListeners() {
             session_id: activeSessionId
           })
         });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         activeSessionId = data.session_id;
 
@@ -356,6 +362,7 @@ async function startRendering() {
       })
     });
 
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     activeSessionId = data.session_id;
 
@@ -368,9 +375,13 @@ async function startRendering() {
 }
 
 async function pollRenderStatus(sessionId) {
-  const interval = setInterval(async () => {
+  if (pollInterval) clearInterval(pollInterval);
+  let consecutiveErrors = 0;
+  pollInterval = setInterval(async () => {
     try {
       const res = await fetch(`/api/render-status/${sessionId}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      consecutiveErrors = 0;
       const statusData = await res.json();
 
       const pBar = document.getElementById("status-progress-bar");
@@ -382,16 +393,26 @@ async function pollRenderStatus(sessionId) {
       pDesc.textContent = statusData.message;
 
       if (statusData.status === "completed") {
-        clearInterval(interval);
+        clearInterval(pollInterval);
+        pollInterval = null;
         finishRendering(statusData);
-      } else if (statusData.status === "error") {
-        clearInterval(interval);
+      } else if (statusData.status === "error" || statusData.status === "failed") {
+        clearInterval(pollInterval);
+        pollInterval = null;
         alert("Rendering error: " + statusData.message);
         document.getElementById("btn-render-all").disabled = false;
         document.getElementById("btn-render-all").classList.remove("opacity-50", "cursor-not-allowed");
       }
     } catch (err) {
+      consecutiveErrors += 1;
       console.error("Poll error:", err);
+      if (consecutiveErrors >= 5) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+        alert("Lost connection while checking render status.");
+        document.getElementById("btn-render-all").disabled = false;
+        document.getElementById("btn-render-all").classList.remove("opacity-50", "cursor-not-allowed");
+      }
     }
   }, 1000);
 }
@@ -454,11 +475,13 @@ async function regenerateScene(sceneId) {
         duration: scene.duration || 3.0
       })
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     scene.image_url = data.image_url;
     scene.clip_url = data.clip_url;
     renderScenes();
   } catch (err) {
+    renderScenes();
     alert("Error regenerating image: " + err.message);
   }
 }
